@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#f1f4f1">
+<meta name="description" content="Kalorien und Makros pro Tag, offline und nur auf deinem Gerät.">
+<title>Ernährungs-Tracker</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header id="top">
+  <button class="arrow" id="prev" type="button">‹</button>
+  <label id="dateBox"><span id="dateLabel"></span><input type="date" id="datePick" aria-label="Datum wählen"></label>
+  <button class="arrow" id="next" type="button">›</button>
+</header>
+<main id="main"><noscript>Diese App braucht JavaScript.</noscript></main>
+<div id="cta"><button class="primary" id="openGemini" type="button">Aus Gemini einfügen</button></div>
+<nav aria-label="Bereiche">
+  <a href="#tag">Tag</a><a href="#woche">Woche</a><a href="#mikros">Mikros</a><a href="#ziele">Ziele</a>
+</nav>
+<dialog id="sheet" aria-labelledby="sheetTitle"></dialog>
+<div id="toast" role="status"></div>
+</body>
+</html>

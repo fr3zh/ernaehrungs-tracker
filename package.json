@@ -1,0 +1,6 @@
+{
+  "name": "ernaehrungs-tracker",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test/logic.test.js test/gemini.test.js", "e2e": "node test/e2e.cjs", "start": "python3 -m http.server 8080" }
+}
