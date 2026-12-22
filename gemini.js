@@ -129,7 +129,7 @@ function collect(data, out = []) {
   if (main.length) for (const [, l] of main) collect(l, out);
   else if (has("kcal") || has("p")) out.push(fromObject(data)); // Zutaten oder Annahmen darin sind keine eigenen Gerichte
   else if (lists.length) for (const [, l] of lists) collect(l, out);
-  else if (has("name")) out.push(fromObject(data));
+  else if (has("name") || has("micros")) out.push(fromObject(data));
   else for (const v of Object.values(data)) collect(v, out);
   return out;
 }
@@ -290,7 +290,7 @@ function readText(lines) {
 }
 
 /* ---------- Einstieg ---------- */
-const useful = (m) => m.name || m.kcal || m.p || m.c || m.f;
+const useful = (m) => Object.values(m.micros).some((v) => v > 0) || m.name || m.kcal || m.p || m.c || m.f;
 export function parseGemini(input) {
   if (String(input ?? "").length > MAX_LEN) return { meals: [], clean: false, notes: [NOTE.long] };
   // Lange Ziffern- und Klammerfolgen sind nie Nährwerte, würden aber die Suche ausbremsen.

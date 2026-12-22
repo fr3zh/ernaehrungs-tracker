@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GEMINI_TEMPLATE } from "../logic.js";
+import { GEMINI_TEMPLATE, microTemplate } from "../logic.js";
 import { parseGemini } from "../gemini.js";
 const v = (s) => parseGemini(s).meals.map((m) => [m.name, m.kcal, m.p, m.c, m.f]);
 const is = (s, want) => assert.deepEqual(v(s), want, s);
@@ -101,4 +101,9 @@ test("Produktnamen mit Total oder Gesamt sind keine Summe", () => {
   is(`{"mahlzeiten":[{"name":"Total 0% Joghurt","kcal":90,"protein":16},{"name":"Total Fitness Müsli","kcal":60,"protein":1},{"name":"Gesamt (alle Gerichte)","kcal":150}]}`, [["Total 0% Joghurt", 90, 16, null, null], ["Total Fitness Müsli", 60, 1, null, null]]);
   is("| Gericht | Kalorien | Protein |\n|---|---|---|\n| Total 0% Joghurt | 90 | 16 |\n| Beeren | 60 | 1 |\n| Gesamt: | 150 | 17 |", [["Total 0% Joghurt", 90, 16, null, null], ["Beeren", 60, 1, null, null]]);
   is("Wrap (1 Portion, ca. 400 g): ca. 750 kcal", [["Wrap", 750, null, null, null]]);
+});
+test("nur Mikros, und die Mikro-Vorlage selbst ist keine Schätzung", () => {
+  assert.deepEqual(parseGemini('{"mikros":{"eisen_mg":2}}').meals[0].micros, { eisen_mg: 2 });
+  const m = { name: 'Brot "hell" <b>', info: "", amount: 80, unit: "g", kcal: 200, p: 7, c: null, f: 2 };
+  assert.deepEqual(parseGemini(microTemplate(m)).meals.map((x) => x.micros), [{}]);
 });

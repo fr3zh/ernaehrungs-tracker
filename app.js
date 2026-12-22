@@ -1,5 +1,6 @@
 import * as L from "./logic.js";
 import { parseGemini } from "./gemini.js";
+import { MACRO_ICONS, mealIcon } from "./icons.js";
 
 /* ---------- Speicher ---------- */
 const KEY = "ernaehrungs-tracker.v1";
@@ -57,6 +58,37 @@ const plural = (n) => `${n} ${n === 1 ? "Mahlzeit" : "Mahlzeiten"}`;
 const pct = (v, t) => Math.min(100, Math.max(0, (v / t) * 100));
 const bar = (cls, v, t) => h("div", { class: `bar ${cls}`, "aria-hidden": "true" }, h("i", { style: { width: `${pct(v, t)}%` } }));
 
+// Nur für die festen Bilder aus icons.js.
+function pic(icon) {
+  const el = h("span", { class: "pic", "aria-hidden": "true" }, icon.emoji);
+  if (icon.svg) el.innerHTML = icon.svg;
+  return el;
+}
+const NS = "http://www.w3.org/2000/svg";
+function svgEl(tag, attrs, ...kids) {
+  const el = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  el.append(...kids);
+  return el;
+}
+// Verlauf über die Mahlzeiten des Tages, so breit wie der gefüllte Balken darüber.
+function spark(values, key, width) {
+  let sum = 0;
+  const sums = [0, ...values.map((v) => (sum += v || 0))];
+  const top = Math.max(sum, 1), step = 100 / (sums.length - 1);
+  const pts = sums.map((v, i) => [i * step, 28 - (v / top) * 25]);
+  let line = `M${pts[0].join(" ")}`;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1], [x, y] = pts[i], mid = (x0 + x) / 2;
+    line += `C${mid} ${y0} ${mid} ${y} ${x} ${y}`;
+  }
+  const el = svgEl("svg", { class: "spark", viewBox: "0 0 100 30", preserveAspectRatio: "none", "aria-hidden": "true" },
+    svgEl("path", { d: `${line}V29H0Z`, fill: `var(--${key}t)` }),
+    svgEl("path", { d: line, fill: "none", stroke: `var(--${key})`, "stroke-width": "2", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
+  el.style.width = `${Math.max(width, 6)}%`;
+  return el;
+}
+
 function toast(msg, action) {
   const t = $("toast");
   clearTimeout(toastTimer);
@@ -79,30 +111,72 @@ $("sheet").addEventListener("close", () => { document.body.append($("toast")); $
 /* ---------- Ansicht: Tag ---------- */
 const missingNote = (n) => n ? h("p", { class: "sub note" }, `${n} ${n === 1 ? "Eintrag" : "Einträge"} ohne Wert`) : null;
 
+const share = (v, t) => Math.round((v / t) * 100);
 function viewDay() {
   const s = L.sumDay(state.meals, day), t = state.targets;
-  const left = L.round1(t.kcal - s.kcal);
+  const over = L.round1(s.kcal - t.kcal);
   return [
-    h("section", { class: "card" },
-      h("div", { class: "big" }, L.fmt(s.kcal), " ", h("small", {}, `von ${L.fmt(t.kcal)} kcal`)),
+    h("section", { class: "card kcal" },
+      h("div", { class: "big" }, L.fmt(s.kcal), " ", h("small", {}, "kcal")),
       bar("", s.kcal, t.kcal),
-      left >= 0 ? h("p", {}, `Noch ${L.fmt(left)} kcal`) : h("p", { class: "over" }, `${L.fmt(-left)} kcal über dem Ziel`)),
-    h("section", { class: "card" }, L.MACROS.map(({ key, name }, i) => [
-      h("div", { class: "row" }, h("span", {}, name), h("span", {}, h("b", {}, L.fmt(s.count ? L.known(s, key) : 0)), ` / ${L.fmt(t[key])} g`)),
-      bar(`${key}${i === 2 && !s.missing[key] ? " last" : ""}`, s[key], t[key]),
-      missingNote(s.missing[key]),
-    ])),
+      h("div", { class: "row" }, h("p", {}, h("b", {}, `${L.fmt(s.kcal)} kcal`), " verbraucht / ", h("b", {}, `${L.fmt(t.kcal)} kcal`), " Ziel"), h("b", {}, `${share(s.kcal, t.kcal)}%`)),
+      over > 0 ? h("p", { class: "over" }, `${L.fmt(over)} kcal über dem Ziel`) : null),
+    L.MACROS.map(({ key }) => macroCard(key, s, t[key])),
     h("section", { class: "card" },
       h("div", { class: "row head" }, h("h2", {}, "Mahlzeiten"), btn("link", "+ Von Hand", () => editMeal(null))),
       s.count ? s.list.map(mealRow) : h("p", { class: "sub" }, "Noch nichts eingetragen.")),
   ];
 }
+function macroCard(key, s, goal) {
+  const v = s.count ? L.known(s, key) : 0, p = v === null ? null : share(v, goal), width = pct(v || 0, goal);
+  return h("section", { class: `card macro m${key}` }, pic({ svg: MACRO_ICONS[key] }), h("div", {},
+    h("div", { class: "row" },
+      h("span", {}, h("b", {}, `${{ p: "Protein", c: "Carbs", f: "Fett" }[key]}:`), " ", h("span", { class: "nb" }, `${v === null ? "unbekannt" : `${L.fmt(v)}g verbraucht`} / ${L.fmt(goal)}g Ziel`)),
+      h("span", {}, p === null ? "–" : `${p}%`)),
+    h("div", { class: "mbar", "aria-hidden": "true" }, width > 0 ? h("i", { style: { width: `${width}%` } }, width >= 20 ? `${p}%` : "") : null),
+    v ? spark(s.list.map((m) => m[key]), key, width) : null,
+    missingNote(s.missing[key])));
+}
+const macroText = (m) => `${L.fmt(m.p)} g P · ${L.fmt(m.c)} g C · ${L.fmt(m.f)} g F`;
+const microAmount = (x) => `ca. ${L.fmtMicro(x.val)} ${x.unit}`.replace("ca. <", "<");
 function mealRow(m) {
-  const macros = `${L.fmt(m.p)} P · ${L.fmt(m.c)} C · ${L.fmt(m.f)} F`;
-  const sub = [m.info, m.amount ? `${L.fmt(m.amount)} ${m.unit}` : "", macros].filter(Boolean).join(" · ");
-  return h("button", { type: "button", class: "meal", onclick: () => editMeal(m) },
-    h("span", {}, h("b", {}, m.name), h("span", { class: "sub" }, sub)),
-    h("span", { class: "k" }, `${L.fmt(m.kcal)} kcal`));
+  const micros = L.mealMicros(m), shown = micros.slice(0, 3);
+  return h("button", { type: "button", class: "meal", onclick: () => showMeal(m.id) },
+    pic(mealIcon(m)),
+    h("span", { class: "txt" }, h("b", {}, m.name), m.info ? h("span", {}, m.info) : null, h("span", {}, macroText(m)),
+      h("span", { class: "chips" }, shown.length
+        ? [shown.map((x) => h("span", {}, `${x.name.replace(/ \(.*/, "").replace("Vitamin ", "")} ${microAmount(x).replace("ca. ", "~")}`)), micros.length > 3 ? h("span", {}, `+${micros.length - 3} Mikros`) : null]
+        : h("span", {}, L.hasMicros(m) ? "Kaum Mikros" : "Mikros fehlen"))),
+    h("span", { class: "k" }, h("b", {}, `${L.fmt(m.kcal)} kcal`), m.amount ? h("span", {}, `${L.fmt(m.amount)} ${m.unit}`) : null),
+    h("span", { class: "go", "aria-hidden": "true" }, "›"));
+}
+
+/* ---------- Eine Mahlzeit im Detail ---------- */
+function showMeal(id) {
+  const m = state.meals.find((x) => x.id === id);
+  if (!m) return;
+  const micros = L.mealMicros(m);
+  const fact = (v, label) => h("div", {}, h("b", {}, v), h("span", { class: "sub" }, label));
+  openSheet("Mahlzeit",
+    h("section", { class: "card stack" },
+      h("div", { class: "dtop" }, pic(mealIcon(m)), h("div", {}, h("h2", {}, m.name), h("p", { class: "sub" }, [m.info, m.amount ? `${L.fmt(m.amount)} ${m.unit}` : ""].filter(Boolean).join(" · ")))),
+      h("div", { class: "facts" }, fact(L.fmt(m.kcal), "kcal"), ...L.MACROS.map(({ key }, i) => fact(m[key] === null ? "–" : `${L.fmt(m[key])} g`, ["Protein", "Carbs", "Fett"][i])))),
+    h("section", { class: "card" }, h("h2", {}, "Mikronährstoffe"),
+      micros.length
+        ? [h("p", { class: "sub", style: { marginBottom: "10px" } }, "Grobe Schätzung von Gemini. Prozent vom EU-Tagesbedarf für Erwachsene."), micros.map((x) => h("div", { class: "mi" },
+          h("div", { class: "row" }, h("b", {}, x.name), h("span", {}, `${microAmount(x)}${x.pct === null ? "" : ` · ${x.pct}%`}`)),
+          x.pct === null ? null : bar("", x.val, x.ref),
+          h("p", { class: "sub" }, x.info)))]
+        : h("p", { class: "sub" }, L.hasMicros(m) ? "Gemini schätzt hier keine nennenswerten Mengen." : "Für diese Mahlzeit gibt es noch keine Schätzung."),
+      L.hasMicros(m) ? null : h("div", { style: { marginTop: "12px" } }, btn("primary", "Mikros mit Gemini schätzen", () => askMicros(m)))),
+    btn("second", "Bearbeiten", () => editMeal(m)),
+    btn("danger", "Mahlzeit löschen", () => deleteMeal(m)));
+}
+function deleteMeal(m) {
+  const at = state.meals.findIndex((x) => x.id === m.id);
+  if (!save({ meals: state.meals.filter((x) => x.id !== m.id) })) return;
+  closeSheet();
+  toast("Mahlzeit gelöscht", { label: "Rückgängig", run: () => { if (!state.meals.some((x) => x.id === m.id)) { const a = [...state.meals]; a.splice(at, 0, m); save({ meals: a }); } } });
 }
 
 /* ---------- Ansicht: Woche ---------- */
@@ -156,7 +230,7 @@ function viewMicros() {
   return [
     h("p", { class: "warn" }, "Grobe Schätzung von Gemini. Auf Fotos sind Mikros noch unsicherer als Kalorien. Nicht für medizinische Entscheidungen."),
     h("section", { class: "card" }, list.map((m, i) => [
-      h("div", { class: "row" }, h("b", {}, m.name), h("span", {}, m.sum === null ? "keine Angabe" : `ca. ${L.fmt(m.sum)}${m.ref ? ` / ${L.fmt(m.ref)}` : ""} ${m.unit}`)),
+      h("div", { class: "row" }, h("b", {}, m.name), h("span", {}, m.sum === null ? "keine Angabe" : `ca. ${L.fmtMicro(m.sum)}${m.ref ? ` / ${L.fmt(m.ref)}` : ""} ${m.unit}`)),
       m.sum !== null && m.ref ? bar("", m.sum, m.ref) : null,
       h("p", { class: "sub", style: { marginBottom: i < list.length - 1 ? "16px" : "0" } }, m.sum === null ? "" : `aus ${m.from} von ${m.total} ${m.total === 1 ? "Mahlzeit" : "Mahlzeiten"}`),
     ])),
@@ -238,7 +312,7 @@ function mealForm(m) {
   const warn = h("p", { class: "warn", role: "status", hidden: true });
   const err = h("p", { class: "err", role: "alert" });
   const micro = {};
-  const isGemini = m.source === "gemini";
+  const isGemini = m.source === "gemini", withMicros = isGemini || L.hasMicros(m);
   const el = h("div", { class: "stack", oninput: check },
     h("label", { class: "fld" }, "Name", (f.name = h("input", { value: m.name || "", maxLength: 120, autocomplete: "off" }))),
     h("div", { class: "g2" },
@@ -247,7 +321,7 @@ function mealForm(m) {
       num("amount", "Menge", m.amount),
       h("label", { class: "fld" }, "Einheit", (f.unit = h("select", {}, L.UNITS.map((u) => h("option", { value: u, selected: u === m.unit }, u)))))),
     h("label", { class: "fld" }, "Marke oder Info (optional)", (f.info = h("input", { value: m.info || "", maxLength: 120, autocomplete: "off" }))),
-    isGemini ? h("details", {}, h("summary", {}, "Mikros (Schätzung) prüfen"), h("div", { class: "g2" }, L.MICROS.map((mi) =>
+    withMicros ? h("details", { open: !!m.checkMicros }, h("summary", {}, "Mikros (Schätzung) prüfen"), h("div", { class: "g2" }, L.MICROS.map((mi) =>
       h("label", { class: "fld" }, `${mi.name} (${mi.unit})`, (micro[mi.key] = h("input", { inputMode: "decimal", autocomplete: "off", value: inputNum(m.micros?.[mi.key]) })))))) : null,
     warn, err);
   function check(e) {
@@ -292,31 +366,25 @@ function editMeal(m) {
       const next = form.read(date.value);
       if (!next) return;
       if (save({ meals: m ? state.meals.map((x) => (x.id === m.id ? next : x)) : [...state.meals, next] })) { closeSheet(); toast("Gespeichert"); }
-    }),
-    m ? btn("danger", "Mahlzeit löschen", () => {
-      const at = state.meals.findIndex((x) => x.id === m.id);
-      if (!save({ meals: state.meals.filter((x) => x.id !== m.id) })) return;
-      closeSheet();
-      toast("Mahlzeit gelöscht", { label: "Rückgängig", run: () => { if (!state.meals.some((x) => x.id === m.id)) { const a = [...state.meals]; a.splice(at, 0, m); save({ meals: a }); } } });
-    }) : null);
+    }));
 }
 
 /* ---------- Gemini ---------- */
-function openGemini() {
+function geminiSheet(title, template, hint, onResult) {
   const box = h("textarea", { id: "gBox", spellcheck: false, placeholder: "Antwort von Gemini hier einfügen" });
   const err = h("p", { class: "err", role: "alert" });
   const readBox = () => {
     if (!box.value.trim()) { err.textContent = "Das Feld ist noch leer."; return; }
     const r = parseGemini(box.value);
     if (!r.meals.length) { err.textContent = r.notes[0] || "Darin habe ich keine Nährwerte gefunden. Kopiere die ganze Antwort oder schick Gemini zuerst die Vorlage."; return; }
-    review(r);
+    onResult(r, (msg) => { err.textContent = msg; });
   };
-  const tpl = h("textarea", { readOnly: true, value: L.GEMINI_TEMPLATE, "aria-label": "Vorlage für Gemini" });
-  openSheet("Aus Gemini einfügen",
+  const tpl = h("textarea", { readOnly: true, value: template, "aria-label": "Vorlage für Gemini" });
+  openSheet(title,
     h("section", { class: "card stack" }, h("b", {}, "1. Vorlage an Gemini schicken"),
-      h("p", { class: "sub" }, "Kopieren, in Gemini einfügen und dein Foto oder Video anhängen."),
+      h("p", { class: "sub" }, hint),
       btn("second", "Vorlage kopieren", async () => {
-        try { await navigator.clipboard.writeText(L.GEMINI_TEMPLATE); toast("Vorlage kopiert"); }
+        try { await navigator.clipboard.writeText(template); toast("Vorlage kopiert"); }
         catch { tpl.closest("details").open = true; tpl.focus(); tpl.select(); toast("Bitte den markierten Text von Hand kopieren."); }
       }),
       h("details", {}, h("summary", {}, "Vorlage ansehen"), tpl)),
@@ -327,6 +395,20 @@ function openGemini() {
         readBox();
       }),
       box, err, btn("second", "Text auslesen", readBox)));
+}
+const openGemini = () => geminiSheet("Aus Gemini einfügen", L.GEMINI_TEMPLATE, "Kopieren, in Gemini einfügen und dein Foto oder Video anhängen.", review);
+// Holt nur die Mikros nach. kcal und Makros der Mahlzeit bleiben unverändert.
+function askMicros(m) {
+  geminiSheet("Mikros schätzen", L.microTemplate(m), `Kopieren und in Gemini einfügen. Ein Foto von „${m.name}“ hilft, ist aber nicht nötig.`, (r, fail) => {
+    const norm = (x) => x.toLowerCase().trim();
+    const hit = r.meals.find((x) => norm(x.name) === norm(m.name)) || (r.meals.length === 1 ? r.meals[0] : null);
+    if (!hit || !L.hasMicros(hit)) {
+      fail(!hit && r.meals.length ? `Die Antwort enthält mehrere Gerichte, aber keins heißt „${m.name}“.`
+        : "In dem Text stehen keine Mikro-Werte. Entweder ist das noch die Vorlage selbst oder Gemini konnte nichts schätzen.");
+      return;
+    }
+    editMeal({ ...m, micros: hit.micros, checkMicros: true });
+  });
 }
 function review(r) {
   const target = day;
@@ -358,7 +440,7 @@ const darkQuery = matchMedia("(prefers-color-scheme: dark)");
 function render() {
   const v = view(), dark = state.theme === "dunkel" || (state.theme === "auto" && darkQuery.matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  document.querySelector('meta[name="theme-color"]').content = dark ? "#101411" : "#f1f4f1";
+  document.querySelector('meta[name="theme-color"]').content = dark ? "#0e1012" : "#eff0f2";
   $("top").hidden = v === "ziele";
   document.body.classList.toggle("notop", v === "ziele");
   $("cta").hidden = v !== "tag";

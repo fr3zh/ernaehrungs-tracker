@@ -47,7 +47,7 @@ const step = (n, f) => steps.push([n, f]);
     await sheet.getByRole("button", { name: "Speichern", exact: true }).click();
     await has(main, "Testbrot <img"); assert.equal(await main.locator("img").count(), 0);
   });
-  step("Bearbeiten", async () => { await main.getByRole("button", { name: /Testbrot/ }).click(); await sheet.getByLabel("Name").fill("Testbrot"); await sheet.getByLabel("Kalorien").fill("500"); await sheet.getByRole("button", { name: "Speichern", exact: true }).click(); await has(main, "500 kcal"); await has(main, "Noch 1.900 kcal"); });
+  step("Bearbeiten", async () => { await main.getByRole("button", { name: /Testbrot/ }).click(); await has(sheet, "noch keine Schätzung"); await sheet.getByRole("button", { name: "Bearbeiten" }).click(); await sheet.getByLabel("Name").fill("Testbrot"); await sheet.getByLabel("Kalorien").fill("500"); await sheet.getByRole("button", { name: "Speichern", exact: true }).click(); await has(main, "500 kcal"); await has(main, "500 kcal verbraucht / 2.400 kcal Ziel"); await has(main, "Mikros fehlen"); });
   step("Löschen und Rückgängig", async () => {
     await main.getByRole("button", { name: /Testbrot/ }).click(); await sheet.getByRole("button", { name: "Mahlzeit löschen" }).click(); await has(main, "Noch nichts eingetragen.");
     await page.getByRole("button", { name: "Rückgängig" }).click(); await has(main, "Testbrot");
@@ -64,13 +64,24 @@ const step = (n, f) => steps.push([n, f]);
     await sheet.getByRole("button", { name: "2 Mahlzeiten speichern" }).click();
     await has(main, "540 kcal"); await has(main, "1 Eintrag ohne Wert"); await shot("5-tag");
   });
+  step("Mikros je Mahlzeit, auch nachträglich", async () => {
+    await has(main, "Eisen ~3 mg"); await main.getByRole("button", { name: /Testpfanne/ }).click(); await has(sheet, "ca. 3 mg · 21%"); await has(sheet, "Sauerstofftransport"); await shot("5b-detail"); await page.keyboard.press("Escape");
+    await main.getByRole("button", { name: /Testbrot/ }).click(); await sheet.getByRole("button", { name: "Mikros mit Gemini schätzen" }).click(); await sheet.getByRole("button", { name: "Vorlage kopieren" }).click();
+    assert.match(await page.evaluate(() => navigator.clipboard.readText()), /Testbrot \(500 kcal, 50 g Protein/);
+    await sheet.getByRole("button", { name: "Antwort einfügen" }).click(); await has(sheet, "keine Mikro-Werte");
+    await sheet.locator("#gBox").fill('{"mahlzeiten":[{"name":"A","kcal":1,"mikros":{"zink_mg":9}},{"name":"B","kcal":1,"mikros":{"zink_mg":8}}]}'); await sheet.getByRole("button", { name: "Text auslesen" }).click(); await has(sheet, "mehrere Gerichte");
+    await sheet.locator("#gBox").fill('{"mahlzeiten":[{"name":"A","kcal":1,"mikros":{"zink_mg":9}},{"name":"Testbrot","kcal":1,"mikros":{"zink_mg":null}}]}'); await sheet.getByRole("button", { name: "Text auslesen" }).click(); await has(sheet, "keine Mikro-Werte");
+    await sheet.locator("#gBox").fill('{"mahlzeiten":[{"name":"Beilage","kcal":1,"mikros":{"magnesium_mg":5}},{"name":"Testbrot","kcal":999,"mikros":{"magnesium_mg":75,"zink_mg":null}}]}'); await sheet.getByRole("button", { name: "Text auslesen" }).click();
+    assert.equal(await sheet.getByLabel("Magnesium").inputValue(), "75"); assert.equal(await sheet.getByLabel("Kalorien").inputValue(), "500");
+    await sheet.getByRole("button", { name: "Speichern", exact: true }).click(); await has(main, "Magnesium ~75 mg");
+  });
   step("Tage getrennt", async () => { await page.locator("#prev").click(); await has(page.locator("#dateLabel"), "Gestern"); await has(main, "Noch nichts eingetragen."); await add("Testsuppe", { Kalorien: "2700", Protein: "190" }); await has(main, "300 kcal über dem Ziel"); await page.locator("#next").click(); assert.equal(await main.getByText("Testsuppe").count(), 0); });
   step("Woche", async () => { await page.getByRole("link", { name: "Woche" }).click(); await has(main, "Schnitt aus 2 Tagen"); await has(main, "1.915"); await shot("6-woche"); await page.getByRole("button", { name: "Protein" }).click(); await has(main, "Ziel 180"); await has(main, "Schnitt aus 1 Tag mit vollständigen Angaben"); await has(main, "10 g über dem Ziel"); await page.getByRole("button", { name: /9\. Mär/ }).click(); await has(main, "Testsuppe"); await page.locator("#next").click(); });
   step("Mikros", async () => { await page.getByRole("link", { name: "Mikros" }).click(); await has(main, "ca. 3 / 14 mg"); await has(main, "Grobe Schätzung"); await has(main, "keine Angabe"); await shot("7-mikros"); });
   step("Ziele, Dunkelmodus", async () => {
     await page.getByRole("link", { name: "Ziele" }).click(); await has(main, "2.517 kcal"); await main.getByLabel("Kalorien").fill("0"); await main.getByRole("button", { name: "Ziele speichern" }).click(); await has(main, "Zahl über 0");
     await main.getByLabel("Kalorien").fill("2.500"); await main.getByRole("button", { name: "Ziele speichern" }).click(); await main.getByLabel("Protein").fill("200"); await main.getByRole("button", { name: "Dunkel" }).click(); assert.equal(await main.getByLabel("Protein").inputValue(), "200"); await shot("8-ziele-dunkel");
-    await page.getByRole("link", { name: "Tag" }).click(); await has(main, "von 2.500 kcal"); await shot("9-tag-dunkel"); await page.getByRole("link", { name: "Woche" }).click(); await shot("10-woche-dunkel");
+    await page.getByRole("link", { name: "Tag" }).click(); await has(main, "/ 2.500 kcal Ziel"); await shot("9-tag-dunkel"); await page.getByRole("link", { name: "Woche" }).click(); await shot("10-woche-dunkel");
   });
   step("Export, Löschen mit Rückfrage, Import", async () => {
     await page.getByRole("link", { name: "Ziele" }).click();

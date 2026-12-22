@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as L from "../logic.js";
+import { mealIcon } from "../icons.js";
 const eq = assert.deepEqual;
 const meal = (o) => L.cleanMeal({ name: "X", date: "2026-03-10", kcal: 100, p: 10, c: 10, f: 2, ...o });
 
@@ -47,4 +48,17 @@ test("Export und Import", () => {
   assert.throws(() => L.parseImport("nix")); assert.throws(() => L.parseImport('{"meals":[]}')); assert.throws(() => L.parseImport("null"));
   const bad = JSON.parse(L.exportData(state)); bad.meals.push({ name: "kaputt" }, null, bad.meals[0]);
   eq(L.parseImport(JSON.stringify(bad)).skipped, 3);
+});
+test("Mikros je Mahlzeit nach Anteil sortiert, mit Vorlage zum Nachholen", () => {
+  const m = meal({ name: "Test", micros: { eisen_mg: 7, zink_mg: 9, omega3_mg: 50, calcium_mg: 0 } });
+  eq(L.mealMicros(m).map((x) => [x.key, x.pct]), [["zink_mg", 90], ["eisen_mg", 50], ["omega3_mg", null]]);
+  eq([L.hasMicros(m), L.hasMicros(meal())], [true, false]);
+  assert.match(L.microTemplate(m), /Test \(100 kcal, 10 g Protein/);
+});
+test("Bilder passen zum Namen", () => {
+  const e = (name, info) => mealIcon({ name, info }).emoji || "svg";
+  eq([e("Reis, gekocht"), e("Hähnchenbrust"), e("Eiskaffee"), e("Rührei"), e("Eisen-Tablette"), e("Etwas", "Brot"), e("Reisebrei"), e("Vanilleeis"), e("<b>")], ["🍚", "🍗", "svg", "🥚", "svg", "🍞", "🍽️", "🍨", "🍽️"]);
+});
+test("kleine Mikro-Mengen werden nicht zu 0", () => {
+  eq([0.04, 0.004, 2.14, 1080].map(L.fmtMicro), ["0,04", "<0,01", "2,1", "1.080"]);
 });

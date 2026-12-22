@@ -9,14 +9,14 @@ export const MACROS = [
 ];
 // ref = EU-Referenzwert für Erwachsene (LMIV, Anhang XIII). null = es gibt keinen.
 export const MICROS = [
-  { key: "b12_ug", name: "Vitamin B12", unit: "µg", ref: 2.5 },
-  { key: "biotin_ug", name: "Biotin", unit: "µg", ref: 50 },
-  { key: "calcium_mg", name: "Calcium", unit: "mg", ref: 800 },
-  { key: "eisen_mg", name: "Eisen", unit: "mg", ref: 14 },
-  { key: "zink_mg", name: "Zink", unit: "mg", ref: 10 },
-  { key: "magnesium_mg", name: "Magnesium", unit: "mg", ref: 375 },
-  { key: "omega3_mg", name: "Omega-3 (EPA/DHA)", unit: "mg", ref: null },
-  { key: "kreatin_g", name: "Kreatin", unit: "g", ref: null },
+  { key: "b12_ug", name: "Vitamin B12", unit: "µg", ref: 2.5, info: "Für Blutbildung und Nerven" },
+  { key: "biotin_ug", name: "Biotin", unit: "µg", ref: 50, info: "Für Haut, Haare und Stoffwechsel" },
+  { key: "calcium_mg", name: "Calcium", unit: "mg", ref: 800, info: "Für Knochen, Zähne und Muskeln" },
+  { key: "eisen_mg", name: "Eisen", unit: "mg", ref: 14, info: "Für Blutbildung und Sauerstofftransport" },
+  { key: "zink_mg", name: "Zink", unit: "mg", ref: 10, info: "Für Immunsystem und Haut" },
+  { key: "magnesium_mg", name: "Magnesium", unit: "mg", ref: 375, info: "Für Muskeln und Nerven" },
+  { key: "omega3_mg", name: "Omega-3 (EPA/DHA)", unit: "mg", ref: null, info: "Für die Herzfunktion" },
+  { key: "kreatin_g", name: "Kreatin", unit: "g", ref: null, info: "Für Kraft bei kurzer, intensiver Belastung" },
 ];
 const MAX = 99999;
 
@@ -31,6 +31,21 @@ Regeln:
 - protein, kohlenhydrate und fett in Gramm. einheit ist "g" oder "ml".
 - Nur Zahlen mit Punkt als Dezimalzeichen, keine Einheiten in den Werten.
 - Was du nicht schätzen kannst, setzt du auf null. Erfinde nichts.`;
+
+// Vorlage, um Mikros für eine schon eingetragene Mahlzeit nachzuholen.
+export function microTemplate(m) {
+  const facts = [m.info, m.amount ? `${m.amount} ${m.unit}` : "", `${m.kcal} kcal`, ...MACROS.map(({ key, name }) => (m[key] === null ? "" : `${m[key]} g ${name}`))].filter(Boolean).join(", ");
+  const shape = { mahlzeiten: [{ name: m.name, kcal: m.kcal, mikros: Object.fromEntries(MICROS.map((x) => [x.key, null])) }] };
+  return `Schätze die Mikronährstoffe für diese Mahlzeit: ${m.name} (${facts}).
+Antworte nur mit einem JSON-Codeblock in genau diesem Aufbau, ohne weiteren Text:
+
+${JSON.stringify(shape)}
+
+Regeln:
+- Ersetze jedes null unter "mikros" durch deine Schätzung für die ganze Portion. Ändere sonst nichts.
+- Nur Zahlen mit Punkt als Dezimalzeichen, keine Einheiten in den Werten.
+- Was du nicht schätzen kannst, bleibt null. Erfinde nichts.`;
+}
 
 /* ---------- Datum ---------- */
 const pad = (n) => String(n).padStart(2, "0");
@@ -81,6 +96,12 @@ export function fmt(n) {
   return n === null || n === undefined ? "–" : round1(n).toLocaleString("de-DE", { maximumFractionDigits: 1, useGrouping: "always" });
 }
 
+// Kleine Mikro-Mengen nicht auf 0 runden.
+export function fmtMicro(n) {
+  if (n > 0 && n < 0.01) return "<0,01";
+  return n < 1 ? n.toLocaleString("de-DE", { maximumFractionDigits: 2 }) : fmt(n);
+}
+
 /* ---------- Rechnen ---------- */
 export function macroKcal(m) {
   if ([m.p, m.c, m.f].some((x) => x === null || x === undefined)) return null;
@@ -104,11 +125,18 @@ export function sumDay(meals, key) {
 }
 // Summe eines Tages, oder null, wenn zu diesem Wert gar nichts bekannt ist.
 export const known = (d, k) => (d.count && d.missing[k] !== d.count ? d[k] : null);
+// Mikros einer Mahlzeit, größter Anteil am Tagesbedarf zuerst. Ohne Referenzwert ist pct null.
+export function mealMicros(m) {
+  return MICROS.filter((mi) => typeof m.micros?.[mi.key] === "number" && m.micros[mi.key] > 0)
+    .map((mi) => ({ ...mi, val: m.micros[mi.key], pct: mi.ref ? Math.round((m.micros[mi.key] / mi.ref) * 100) : null }))
+    .sort((a, b) => (b.pct ?? -1) - (a.pct ?? -1));
+}
+export const hasMicros = (m) => Object.keys(m.micros || {}).length > 0;
 export function sumMicros(meals, key) {
   const list = meals.filter((m) => m.date === key);
   return MICROS.map((mi) => {
     const vals = list.map((m) => m.micros?.[mi.key]).filter((v) => typeof v === "number");
-    return { ...mi, from: vals.length, total: list.length, sum: vals.length ? round1(vals.reduce((a, b) => a + b, 0)) : null };
+    return { ...mi, from: vals.length, total: list.length, sum: vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) * 1000) / 1000 : null };
   });
 }
 export function weekStats(meals, endKey) {

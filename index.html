@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
-<meta name="theme-color" content="#f1f4f1">
+<meta name="theme-color" content="#eff0f2">
 <meta name="description" content="Kalorien und Makros pro Tag, offline und nur auf deinem Gerät.">
 <title>Ernährungs-Tracker</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -15,9 +15,9 @@
 </head>
 <body>
 <header id="top">
-  <button class="arrow" id="prev" type="button">‹</button>
-  <label id="dateBox"><span id="dateLabel"></span><input type="date" id="datePick" aria-label="Datum wählen"></label>
-  <button class="arrow" id="next" type="button">›</button>
+  <label id="dateBox"><span id="dateLabel"></span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg><input type="date" id="datePick" aria-label="Datum wählen"></label>
+  <button class="arrow" id="prev" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button class="arrow" id="next" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
 </header>
 <main id="main"><noscript>Diese App braucht JavaScript.</noscript></main>
 <div id="cta"><button class="primary" id="openGemini" type="button">Aus Gemini einfügen</button></div>
